@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+
+  # ─── OpenStack Swift (All-in-One for local dev/testing) ───────────────────
+  # Uses the official Swift container — gives you a real Swift API on localhost.
+  # In production, replace this with your actual Swift/AWS S3-compatible endpoint.
+  swift:
+    image: fnndsc/docker-swift-onlyone:latest
+    container_name: swift_storage
+    ports:
+      - "8080:8080"
+    environment:
+      - SWIFT_DEFAULT_CONTAINER_POLICY=gold
+    volumes:
+      - swift_data:/srv/node/sdb1
+    networks:
+      - ftpswift_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/info"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── FTP-Swift Gateway ────────────────────────────────────────────────────
+  ftp_gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ftp_swift_gateway
+    ports:
+      - "2121:2121"                 # FTP control port
+      - "60000-60100:60000-60100"   # Passive mode data ports
+    environment:
+      - FTP_HOST=0.0.0.0
+      - FTP_PORT=2121
+      - SWIFT_URL=http://swift:8080/auth/v1.0
+      - SWIFT_USER=test:tester
+      - SWIFT_KEY=testing
+      - SWIFT_AUTH_VERSION=1
+    networks:
+      - ftpswift_net
+    depends_on:
+      swift:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  swift_data:
+
+networks:
+  ftpswift_net:
+    driver: bridge
